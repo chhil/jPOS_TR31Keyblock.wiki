@@ -2,7 +2,7 @@
 
 This document provides a comprehensive guide to the newly added support for the **ANSI X9 TR-31** standard for interoperable secure key exchange in jPOS. This feature offers a modern, standardized alternative to the legacy LMK (Local Master Key) variant scheme for key management.
 
-The implementation is based on the  [chhil/TR31Keyblock](https://github.com/chhil/TR31Keyblock)library, which has been integrated directly into the jPOS source tree as a new subproject.
+The implementation is based on the [chhil/TR31Keyblock](https://github.com/chhil/TR31Keyblock) library, which has been integrated directly into the jPOS source tree as a new subproject.
 
 ## 1. Overview & Core Concepts
 
@@ -169,7 +169,6 @@ Forms a key from clear components and wraps it under the appropriate KBPK.
 java org.jpos.security.jceadapter.Console -tr31 -lmk lmk-file FK 128 ZPK 0101010101010101FEFEFEFEFEFEFEF
 ```
 
-
 ```
 Expected Output:
 Welcome to JCE Security Module console commander!
@@ -238,7 +237,6 @@ java org.jpos.security.jceadapter.Console -tr31 -lmk lmk-file KET \
 
 ```
 
-
 ```
 Welcome to JCE Security Module console commander!
 Mode: TR-31 Key Management Enabled
@@ -272,6 +270,104 @@ java org.jpos.security.jceadapter.Console -tr31 -lmk lmk-file IKT \
 #   KCV: 979685
 ```
 
+**CVT (convert Key)**
+
+To convert keys between the legacy variant format and the TR-31 format.
+
+
+```bash
+
+# Usage:
+# CVT <direction> <keyLen> <keyType> <sourceKeyData>
+# direction: Either variant-to-tr31 or tr31-to-variant.
+# sourceKeyData: The encrypted key. This must be a hex string for variant keys and a TR-31 block string (in quotes) for TR-31 keys.
+
+java org.jpos.security.jceadapter.Console -lmk lmk-file CVT variant-to-tr31 128 ZPK 62B3A99A60B1B03D0CC478137BD7325E
+
+  
+Welcome to JCE Security Module console commander!
+Mode: Legacy LMK Variant Scheme
+<log realm="jce-security-module-console" at="2025-10-22T14:46:11.922838" lifespan="60ms">
+  <jce-provider/>
+</log>
+<log realm="jce-security-module-console" at="2025-10-22T14:46:11.951614">
+  <local-master-keys>
+    Loaded successfully from file: "lmk-file"
+  </local-master-keys>
+</log>
+<log realm="jce-security-module-console" at="2025-10-22T14:46:12.090048">
+  <jce-provider/>
+</log>
+<log realm="jce-security-module-console" at="2025-10-22T14:46:12.091408">
+  <local-master-keys>
+    Loaded successfully from file: "lmk-file"
+  </local-master-keys>
+</log>
+<log realm="jce-security-module-console" at="2025-10-22T14:46:12.093115">
+  <jce-provider/>
+</log>
+<log realm="jce-security-module-console" at="2025-10-22T14:46:12.094060">
+  <local-master-keys>
+    Loaded successfully from file: "lmk-file"
+  </local-master-keys>
+</log>
+Converting Legacy Variant key to TR-31 Key Block...
+--- Converting Variant Key to TR-31 Key Block ---
+1. Decrypting source variant key to get the clear key...
+   > Clear key obtained successfully.
+2. Re-encrypting the clear key into a TR-31 Key Block...
+   > TR-31 Key Block created successfully.
+--- Conversion Complete ---
+Conversion Successful.
+  Original KCV: 9295B5
+  Converted Key (TR-31 Block): B0080P0TB00E00001AD3D493E80CBAD557D04C0BC2A378BE991A1FA905A900166769CEB1BE7197BA
+  Converted KCV: 9295B5
+
+
+Doing the reverse process from TR-31 to variant
+
+java org.jpos.security.jceadapter.Console -lmk lmk-file CVT tr31-to-variant 128 ZPK B0080P0TB00E00001AD3D493E80CBAD557D04C0BC2A378BE991A1FA905A900166769CEB1BE7197BA
+  
+  
+  
+Welcome to JCE Security Module console commander!
+Mode: Legacy LMK Variant Scheme
+<log realm="jce-security-module-console" at="2025-10-22T14:53:57.742957" lifespan="58ms">
+  <jce-provider/>
+</log>
+<log realm="jce-security-module-console" at="2025-10-22T14:53:57.772312">
+  <local-master-keys>
+    Loaded successfully from file: "lmk-file"
+  </local-master-keys>
+</log>
+<log realm="jce-security-module-console" at="2025-10-22T14:53:57.922005">
+  <jce-provider/>
+</log>
+<log realm="jce-security-module-console" at="2025-10-22T14:53:57.923275">
+  <local-master-keys>
+    Loaded successfully from file: "lmk-file"
+  </local-master-keys>
+</log>
+<log realm="jce-security-module-console" at="2025-10-22T14:53:57.924833">
+  <jce-provider/>
+</log>
+<log realm="jce-security-module-console" at="2025-10-22T14:53:57.925739">
+  <local-master-keys>
+    Loaded successfully from file: "lmk-file"
+  </local-master-keys>
+</log>
+Converting TR-31 Key Block to Legacy Variant key...
+--- Converting TR-31 Key Block to Variant Key ---
+1. Decrypting source TR-31 key block to get the clear key...
+   > Clear key obtained successfully.
+2. Re-encrypting the clear key using the legacy variant scheme...
+   > Legacy variant key created successfully.
+--- Conversion Complete ---
+Conversion Successful.
+  Original KCV: 9295B5
+  Converted Key (Variant Hex): 62B3A99A60B1B03D0CC478137BD7325E
+  Converted KCV: 9295B5
+```
 ### Full Console Usage Reference
 
 ```text
@@ -302,6 +398,12 @@ Commands include:
           Import a key from a TR-31 key block.
     KET <keyLen> <keyType> <KEYunderLMK_Block> <KEY_KCV_Hex> <kekLen> <kekType> <KEKunderLMK_Block> <KEK_KCV_Hex>
           Export a key from LMK into a new TR-31 key block.
+
+  Interoperability Commands:
+    CVT <direction> <keyLen> <keyType> <sourceKeyData>
+          Convert a key between variant and TR-31 formats.
+          <direction> can be 'variant-to-tr31' or 'tr31-to-variant'.
+          <sourceKeyData> is a hex string for variant, or a TR-31 block (in quotes) for TR-31.
 ```
 
 ## 5. Interoperability: Converting Between Variant and TR-31 Formats
