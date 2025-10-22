@@ -179,7 +179,7 @@ Mode: TR-31 Key Management Enabled
 </log>
 <log realm="jce-security-module-console" at="2025-10-22T11:43:09.179148">
   <local-master-keys>
-    Loaded successfully from file: "/Volumes/SamsungT5/Transactility/jPOS/jpos/src/test/resources/org/jpos/security/lmk-test"
+    Loaded successfully from file: "path to lmk-test"
   </local-master-keys>
 </log>
 <log realm="jce-security-module-console" at="2025-10-22T11:43:09.370407" lifespan="33ms">
@@ -247,7 +247,7 @@ Mode: TR-31 Key Management Enabled
 </log>
 <log realm="jce-security-module-console" at="2025-10-22T11:56:34.233480">
   <local-master-keys>
-    Loaded successfully from file: "/Volumes/SamsungT5/Transactility/jPOS/jpos/src/test/resources/org/jpos/security/lmk-test"
+    Loaded successfully from file: "path to lmk-test"
   </local-master-keys>
 </log>
 Exported TR-31 Key Block: B0080P0TB00E00006991AB3DC47C55BABDF1DD22EEC6DCF4845BE72940A5889AA86D1BD4D6FF1E76
