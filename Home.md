@@ -303,3 +303,130 @@ Commands include:
     KET <keyLen> <keyType> <KEYunderLMK_Block> <KEY_KCV_Hex> <kekLen> <kekType> <KEKunderLMK_Block> <KEK_KCV_Hex>
           Export a key from LMK into a new TR-31 key block.
 ```
+
+## 5. Interoperability: Converting Between Variant and TR-31 Formats
+
+For environments that need to support both the legacy LMK variant scheme and the modern TR-31 standard, a new utility class, `KeyConverter`, has been introduced. This class provides a bridge between `JCESecurityModule` and `JSecurityModuleTR31`, allowing for seamless conversion of keys from one format to the other.
+
+This is particularly useful for:
+*   Migrating an existing key database from the variant format to TR-31.
+*   Interacting with external systems that only support one of the two formats.
+
+### How It Works: The "Decrypt-to-Clear, Re-encrypt" Pattern
+
+The conversion process is straightforward and secure. It uses the clear key as a trusted intermediate state:
+
+1.  **Decrypt**: The `KeyConverter` takes the source `SecureDESKey` and uses the corresponding security module (e.g., `JCESecurityModule` for a variant key) to decrypt it to a clear `java.security.Key` object.
+2.  **Re-encrypt**: It then passes this clear key to the destination security module (e.g., `JSecurityModuleTR31`), which re-encrypts it into the target format.
+
+### The Importance of Key Type Preservation
+
+The `KeyConverter` correctly handles the key's attributes (like "ZPK", "ZMK", etc.) because it preserves the metadata stored in the original `SecureDESKey` object. This is critical for security and correctness:
+
+*   For **`JCESecurityModule`**, the key type (e.g., "ZPK") determines which LMK variant pair is used for the cryptographic operation.
+*   For **`JSecurityModuleTR31`**, the key type is mapped to a mandatory **TR-31 Key Usage** attribute (e.g., `P0` for PIN Encryption), which is embedded in the key block header.
+
+By faithfully transferring the key type, the converter ensures that a **Zone PIN Key remains a Zone PIN Key** after conversion, with all its associated security rules and attributes intact.
+
+### `KeyConverter` Example Usage
+
+The following is a complete, runnable example demonstrating how to initialize both security modules and use the `KeyConverter` to translate keys between the two formats.
+
+```java
+package org.jpos.security.jceadapter;
+
+import org.jpos.core.SimpleConfiguration;
+import org.jpos.iso.ISOUtil;
+import org.jpos.security.SMAdapter;
+import org.jpos.security.SecureDESKey;
+import org.jpos.util.Logger;
+import org.jpos.util.SimpleLogListener;
+
+import java.nio.charset.StandardCharsets;
+import java.util.Properties;
+
+public class KeyConversionExample {
+
+    public static void main(String[] args) throws Exception {
+        // --- 1. Setup Logging ---
+        Logger logger = new Logger();
+        logger.addListener(new SimpleLogListener(System.out));
+
+        // --- 2. Setup Legacy Variant Security Module ---
+        JCESecurityModule variantModule = new JCESecurityModule();
+        Properties variantProps = new Properties();
+        // IMPORTANT: Update this path to your LMK file
+        variantProps.setProperty("lmk", "path/to/your/lmk-file");
+        variantModule.setConfiguration(new SimpleConfiguration(variantProps));
+        variantModule.setLogger(logger, "variant-sm");
+        System.out.println("Legacy Variant Security Module initialized.");
+
+        // --- 3. Setup TR-31 Security Module ---
+        JSecurityModuleTR31 tr31Module = new JSecurityModuleTR31();
+        Properties tr31Props = new Properties();
+        // NOTE: For this example, we use the same LMK file, which must contain the KBPKs.
+        tr31Props.setProperty("lmk", "path/to/your/lmk-file");
+        tr31Module.setConfiguration(new SimpleConfiguration(tr31Props));
+        tr31Module.setLogger(logger, "tr31-sm");
+        System.out.println("TR-31 Security Module initialized.");
+        System.out.println("\n--------------------------------------------------\n");
+
+        // --- 4. Create the Converter ---
+        KeyConverter converter = new KeyConverter(variantModule, tr31Module);
+
+        // =================================================================
+        // SCENARIO 1: Convert a legacy Variant Key TO a TR-31 Key Block
+        // =================================================================
+        System.out.println("### SCENARIO 1: Convert Variant -> TR-31 ###\n");
+        // Generate a ZPK using the legacy module
+        SecureDESKey zpkVariant = variantModule.generateKey(SMAdapter.LENGTH_DES3_2KEY, "ZPK");
+
+        System.out.println("Original Variant ZPK:");
+        System.out.println("  > KCV: " + ISOUtil.hexString(zpkVariant.getKeyCheckValue()));
+        System.out.println("  > Encrypted Bytes (Hex): " + ISOUtil.hexString(zpkVariant.getKeyBytes()));
+        System.out.println("  > Encrypted Bytes Length: " + zpkVariant.getKeyBytes().length);
+        System.out.println();
+
+        // Perform the conversion
+        SecureDESKey zpkTR31 = converter.convertVariantToTR31(zpkVariant);
+
+        System.out.println("\nConverted TR-31 ZPK:");
+        System.out.println("  > KCV: " + ISOUtil.hexString(zpkTR31.getKeyCheckValue()));
+        // The encrypted bytes are now the ASCII string of the key block
+        System.out.println("  > Key Block: " + new String(zpkTR31.getKeyBytes(), StandardCharsets.US_ASCII));
+        System.out.println("  > Key Block Length: " + zpkTR31.getKeyBytes().length);
+        System.out.println();
+
+        // Verification: The Key Check Value (KCV) should be identical.
+        assert ISOUtil.hexString(zpkVariant.getKeyCheckValue()).equals(ISOUtil.hexString(zpkTR31.getKeyCheckValue()));
+        System.out.println("✅ Verification PASSED: KCVs match.\n");
+        System.out.println("--------------------------------------------------\n");
+
+        // =================================================================
+        // SCENARIO 2: Convert a TR-31 Key Block TO a legacy Variant Key
+        // =================================================================
+        System.out.println("### SCENARIO 2: Convert TR-31 -> Variant ###\n");
+
+        // Generate a BDK using the TR-31 module
+        SecureDESKey bdkTR31 = tr31Module.generateKey(SMAdapter.LENGTH_DES3_2KEY, "BDK");
+        System.out.println("Original TR-31 BDK:");
+        System.out.println("  > KCV: " + ISOUtil.hexString(bdkTR31.getKeyCheckValue()));
+        System.out.println("  > Key Block: " + new String(bdkTR31.getKeyBytes(), StandardCharsets.US_ASCII));
+        System.out.println("  > Key Block Length: " + bdkTR31.getKeyBytes().length);
+        System.out.println();
+
+        // Perform the conversion
+        SecureDESKey bdkVariant = converter.convertTR31ToVariant(bdkTR31);
+
+        System.out.println("\nConverted Variant BDK:");
+        System.out.println("  > KCV: " + ISOUtil.hexString(bdkVariant.getKeyCheckValue()));
+        System.out.println("  > Encrypted Bytes (Hex): " + ISOUtil.hexString(bdkVariant.getKeyBytes()));
+        System.out.println("  > Encrypted Bytes Length: " + bdkVariant.getKeyBytes().length);
+        System.out.println();
+
+        // Verification: The KCV should be identical.
+        assert ISOUtil.hexString(bdkTR31.getKeyCheckValue()).equals(ISOUtil.hexString(bdkVariant.getKeyCheckValue()));
+        System.out.println("✅ Verification PASSED: KCVs match.");
+    }
+}
+```
